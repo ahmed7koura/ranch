@@ -273,7 +273,7 @@ body.ski::after{content:"";position:fixed;left:0;right:0;top:0;height:40px;z-ind
 @keyframes athGlow{from{text-shadow:0 0 18px rgba(246,210,122,.25)}to{text-shadow:0 0 46px rgba(246,210,122,.6)}}
 @keyframes athSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#playing::before,#playing.open .playing .ar{animation:none}}
-#fx2{position:fixed;left:0;top:0;pointer-events:none;z-index:2}#lunaFx{position:fixed;left:0;top:0;pointer-events:none;z-index:4}
+#fx2{position:fixed;left:0;top:0;pointer-events:none;z-index:2}
 .left,.wx,.tmw,.ranch,.side,.p,.next{position:relative}
 body.snowy .left::before,body.snowy .wx::before,body.snowy .tmw::before,body.snowy .ranch::before,body.snowy .side::before,body.snowy .p::before,body.snowy .next::before{content:"";position:absolute;left:18px;right:18px;top:-5px;height:var(--snow,0px);z-index:3;
   background:linear-gradient(#fff,#f1f5fb);border-radius:10px 10px 6px 6px/7px 7px 3px 3px;box-shadow:0 1px 2px rgba(40,60,90,.15);pointer-events:none;transition:height 2s}
@@ -2145,7 +2145,7 @@ function renderNight(now,nx,left){
 }
 
 /* ---------- alert banner ---------- */
-let minute=null,govAlerts=[],alertHide="";
+let minute=null,govAlerts=[],alertHide="",alertNotes=[];
 function alertTitle(a){if(!a)return "";if(typeof a==="string")return a;const d=a.description;return (d&&(d.localized||d.english))||(typeof d==="string"?d:"")||a.headline||a.title||a.name||a.category||a.type||"Weather alert"}
 /* ===== dated notes: any date written in a horse's, pet's or plant's notes becomes a reminder (today, the day before, and in the ranch a few days ahead) ===== */
 const NKIND=[[/\bvets?\b|veterin|check-?up|\bexam\b/i,"🩺","vet appointment"],[/vaccin|\bshots?\b|rabies|coggins|booster/i,"💉","shots"],[/dentist|teeth|dental|\bfloat/i,"🦷","dental"],[/farrier|\btrim\b|shoe(s|ing)?\b/i,"🔨","farrier"],[/groom(er|ing)\b|\bbath\b/i,"✂️","groomer"],[/de-?worm/i,"💊","deworming"],[/flea|tick|heartworm/i,"💊","flea, tick & heartworm meds"],[/\bbrush/i,"🪮","brushing"],[/\bnails?\b|claws?/i,"✂️","nail trim"],[/surgery|spay|neuter/i,"🏥","surgery"],[/chiro|massage|physio/i,"💆","bodywork"],[/fertili[sz]/i,"🌱","fertilize"],[/repot|prune|move (it |them )?(out|in)side|bring (it |them )?in|put (it |them )?out/i,"🪴",null],[/appoint|\bappt|booked|visit/i,"📅","appointment"]];
@@ -2166,7 +2166,9 @@ function noteDates(){const out=[],now=new Date(),t0=new Date(now.getFullYear(),n
         const k=NKIND.find(x=>x[0].test(s)),tm=s.match(TRE);let time="";if(tm){let h=+tm[1];const ap=/p/i.test(tm[3])?"PM":"AM";time=` at ${h}${tm[2]?":"+tm[2]:""} ${ap}`}
         let clean=s.replace(new RegExp(DRE.source,"ig"),"").replace(TRE,"").replace(new RegExp("^\\s*"+S.who.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(['’]s)?\\b","i"),"").replace(/\b(on|is on|for|by)\s*$/i,"").replace(/\s+(on|for|by)\s*([,.]|$)/ig,"$2").replace(/\s{2,}/g," ").replace(/^[\s,:\-–]+|[\s,.:;\-–]+$/g,"");
         const what=k&&k[2]?k[2]:(clean||"reminder");out.push({n,dt,who:S.who,kind:S.what,ic:k?k[1]:S.what==="plant"?"🌿":"📌",what,time,txt:`${S.who} — ${what}${time}`})}}}
-  return out.sort((a,b)=>a.n-b.n).filter((x,i,a)=>a.findIndex(y=>y.n===x.n&&y.txt===x.txt)===i)}
+  const DONE=new Set(Array.isArray(cfg.noteDone)?cfg.noteDone:[]);for(const x of out)x.key=`${x.who}|${x.what}|${x.dt.getFullYear()}-${x.dt.getMonth()+1}-${x.dt.getDate()}`;
+  /* pets: remind on the day itself only; anything tapped as done in the alert stays gone */
+  return out.filter(x=>!DONE.has(x.key)&&!(x.kind==="pet"&&x.n!==0)).sort((a,b)=>a.n-b.n).filter((x,i,a)=>a.findIndex(y=>y.n===x.n&&y.txt===x.txt)===i)}
 /* ===== Coggins test per horse: file kept on the iPad and backed up to the Claude account; expiry feeds the reminders ===== */
 let hsCog=null,hsCogFile=null;
 const cogExp=c=>{if(!c||!/^\d{4}-\d{2}-\d{2}$/.test(c.date||""))return null;const [y,m,d]=c.date.split("-").map(Number);return new Date(y,m-1+(+c.months||12),d)};
@@ -2340,21 +2342,21 @@ const noteWhen=n=>n===0?"Today":n===1?"Tomorrow":`In ${n} days`;
 function renderAlert(){try{
   const el=$("alert");let txt="",core="",cls="";
   const bc=barnCur||curP,hr0=new Date().getHours(),bt=bc?num(bc.temperatureValue):null,ps=bc?((bc.extended||{}).precipSummary||{}):{},wetR=num(ps.past12Hours)??num(ps.past24Hours)??0;
-  let ND=[];try{ND=noteDates().filter(x=>x.n<=1&&!(x.n===0&&hr0>=20))}catch(e){}try{ND=[...cogNotes().filter(x=>!x.expired&&!x.force&&x.n<=1).map(x=>Object.assign({},x,{txt:x.txt})),...ND]}catch(e){}
+  alertNotes=[];let ND=[];try{ND=noteDates().filter(x=>x.n<=1&&!(x.n===0&&hr0>=20))}catch(e){}try{ND=[...cogNotes().filter(x=>!x.expired&&!x.force&&x.n<=1).map(x=>Object.assign({},x,{txt:x.txt})),...ND]}catch(e){}
   if(govAlerts.length){core=`Weather alert: ${alertTitle(govAlerts[0])}`;txt=core+" — keep an eye on the horses"}
-  else if(ND.length){txt=ND.slice(0,2).map(x=>`${x.ic} ${noteWhen(x.n)}: ${x.txt}`).join("  ·  ");cls="note"}
+  else if(ND.length){txt=ND.slice(0,2).map(x=>`${x.ic} ${noteWhen(x.n)}: ${x.txt}`).join("  ·  ");cls="note";alertNotes=ND.slice(0,2).filter(x=>x.key)}
   else if(hr0>=4&&hr0<10&&bt!=null&&bt<=33&&wetR>=.05){core="Black ice risk this morning";txt="Black ice risk on the roads to the barn this morning — take it slow";cls="ice"}
   else if(minute&&minute.summary60&&!/^no precip/i.test(minute.summary60)){const s=minute.summary60;core=s;txt=/ending|stopp/i.test(s)?`${s}`:`${s} — they will head for the shelter`;cls="rain"}
   else if(dailyList&&new Date().getHours()<19){const d=dailyList.find(x=>new Date(x.date).toDateString()===new Date().toDateString())||dailyList[0],X=(d&&d.day&&d.day.extended)||{};
     const th=num(X.thunderstormProbability)||0,g=num(X.gusts)||0;
     if(th>=40){core="Thunderstorms possible today";txt=core+" — make sure the shelter is open"}
     else if(g>=35){core=`Wind gusts to ${Math.round(g)} mph today`;txt=core+" — secure loose items, horses may spook";cls="wind"}}
-  const show=!!txt&&txt!==alertHide;el.hidden=!show;if(show){$("alertTxt").textContent=txt;el.className="alert"+(cls?" "+cls:"")}
+  if(cls!=="note")alertNotes=[];const show=!!txt&&txt!==alertHide;el.hidden=!show;if(show){$("alertTxt").textContent=txt;el.className="alert"+(cls?" "+cls:"");const sm=el.querySelector("small");if(sm)sm.textContent=alertNotes.length?"tap when done ✓":"tap to hide"}
   const fa=$("fWx");
   if(core){fa.hidden=false;fa.textContent=cls==="ice"?"Icy morning · stay off frozen beds":cls==="rain"?"Rain coming · skip watering":cls==="wind"?"Strong gusts · watch the maple":"Weather alert · protect flowers";fa.className="falert"+(cls?" "+cls:"")}
   else{const P=ND.find(x=>x.kind==="plant");if(P){fa.hidden=false;fa.textContent=`${P.ic} ${noteWhen(P.n)}: ${P.txt}`;fa.className="falert"}else{fa.hidden=true;fa.className="falert"}}okFA();
 }catch(e){}}
-$("alert").addEventListener("click",()=>{try{const tx=$("alertTxt").textContent,P=PS().find(x=>(x.kind==="cat"||x.kind==="barncat")&&x.name&&tx.includes(x.name));if(P&&/brush/i.test(tx)){lunaStart(P);return}}catch(e){}alertHide=$("alertTxt").textContent;$("alert").hidden=true;setTimeout(()=>{alertHide="";renderAlert()},3600000)});
+$("alert").addEventListener("click",()=>{if(alertNotes.length){const D=Array.isArray(cfg.noteDone)?cfg.noteDone.slice():[];for(const x of alertNotes)if(!D.includes(x.key))D.push(x.key);cfg.noteDone=D.slice(-80);touch("noteDone");saveCfg();toast("✓ Done: "+alertNotes.map(x=>`${x.who} — ${x.what}`).join(", "));alertNotes=[];renderAlert();try{renderRanch()}catch(e){}return}alertHide=$("alertTxt").textContent;$("alert").hidden=true;setTimeout(()=>{alertHide="";renderAlert()},3600000)});
 $("night").addEventListener("click",()=>{nightPeek=Date.now()+5*60000;$("night").classList.remove("on");document.body.classList.remove("nightbg")});
 
 /* ---------- living background: snow, rain, storm flashes, fog; stars at night ---------- */
@@ -2935,49 +2937,6 @@ function neigh(){const c=typeof getCtx==="function"&&getCtx();if(!c)return;try{i
   o.connect(f);f.connect(gn);gn.connect(c.destination);o.start(t);v.start(t);o.stop(t+1.55);v.stop(t+1.55)}catch(e){}}
 document.addEventListener("click",e=>{if(!horse||!horse.sc)return;const s=horse.sc,dx=(e.clientX-(horse.sx??horse.x))*(horse.dir<0?-1:1),dy=e.clientY-horse.y;
   if(dx>-80*s&&dx<75*s&&dy>-70*s&&dy<45*s){e.stopPropagation();e.preventDefault();neigh();if(0)toast(horse.star&&!horseBday()?(()=>{const S=horse.star,HN=(HS().find(x=>x.id===S.horse)||{}).name||"";return horse.ball?(horse.ball.k==="soccer"?`GOOOAL! ⚽ ${HN} and the soccer star`:`Spike! 🏐 The volleyball star rides ${HN}`):`${HN} — ${ACTMSG[horse.act]||"ride on! 🐴"}`})():horse.ski?"Go Karim & Habiba! ⛷":horseBday()?`Happy birthday ${(HS().find(y=>y.id===horseBday())||{}).name||""}! 🎂🍎`:document.body.classList.contains("ramadan")?"رمضان كريم 🏮 Karim, Habiba & SP carry the fawanees":document.body.classList.contains("eidtheme")?"عيد مبارك 🎉 Eid parade!":ACTMSG[horse.act]||(horse.ball?(horse.ball.k==="soccer"?"GOOOAL! ⚽ Karim, Habiba & SP play a little footy":"Bump, set… hoof! 🏐 Beach volleyball, ranch rules"):horse.st===1&&String(horse.sea).startsWith("c:")?((SCNS()[+String(horse.sea).slice(2)]||{}).msg||"New scene! ✨"):horse.st===1?({pyramids:"Galloping past the pyramids 🏜️",winter:"Snow day run! ❄️",spring:"Spring gallop through the meadow 🌼",summer:"Beach run! 🌊",fall:"Harvest run through the leaves 🍂"}[horse.sea]||"Beach run! 🌊"):horse.st===2?"Karim, Habiba & SP — hand-carved and hopping! 🪵":"Karim, Habiba & SP say hi! 🐴"))}},true);
-/* ---------- Luna: on her brushing day a big Russian blue trots across like the horses do, tail up high ---------- */
-const lunaC=document.createElement("canvas");lunaC.id="lunaFx";lunaC.setAttribute("aria-hidden","true");document.body.appendChild(lunaC);
-let luna=null,lunaLast=0,lunaRaf=0;window.__luna=()=>luna;
-function lunaPet(name){const L=PS().filter(x=>x.kind==="cat"||x.kind==="barncat");return (name&&L.find(x=>x.name.toLowerCase()===String(name).toLowerCase()))||L[0]||null}
-function lunaDay(){try{const N=noteDates().find(x=>x.n===0&&x.kind==="pet"&&/brush/i.test(x.what||x.txt));if(!N)return null;const P=lunaPet(N.who);return P&&P.name.toLowerCase()===N.who.toLowerCase()?P:null}catch(e){return null}}
-function lunaCols(P){const b=((P.breed||"")+" "+(P.notes||"")).toLowerCase();
-  if(/russian|blue|gr[ae]y/.test(b))return {body:"#8494a6",shade:"#67778a",hi:"#b3c0ce",eye:"#3fa34d",nose:"#7d6b78"};
-  if(/black/.test(b))return {body:"#2b2b2e",shade:"#18181a",hi:"#4a4a50",eye:"#e3b23c",nose:"#3a3034"};
-  if(/white/.test(b))return {body:"#f3efe6",shade:"#d9d3c6",hi:"#ffffff",eye:"#4f8fd6",nose:"#e79aa6"};
-  if(/orange|ginger/.test(b))return {body:"#d9822b",shade:"#b5651d",hi:"#f0a85a",eye:"#6fae3a",nose:"#d9767f"};
-  return {body:"#8494a6",shade:"#67778a",hi:"#b3c0ce",eye:"#3fa34d",nose:"#7d6b78"}}
-function lunaStart(P){P=P||lunaDay()||lunaPet();if(!P||luna)return false;const dir=Math.random()<.5?1:-1,W=innerWidth;
-  luna={P,col:lunaCols(P),dir,x:dir>0?-140:W+140,ph:0,sc:Math.min(W,innerHeight*4/3)/1080*1.15};
-  lunaLast=Date.now();cancelAnimationFrame(lunaRaf);lunaRaf=requestAnimationFrame(lunaTick);return true}
-function drawLuna(g,L,t){const C=L.col,ph=L.ph,bob=Math.abs(Math.sin(ph))*1.6;g.save();g.translate(L.x,L.y);g.scale(L.sc*L.dir,L.sc);g.lineCap="round";g.lineJoin="round";
-  /* legs, same trot as the horses: far legs first, shaded */
-  for(const [hx,off,front,far] of [[24,.9,1,1],[-30,2.4,0,1],[28,0,1,0],[-26,3.3,0,0]]){const a=(front?.8:.7)*Math.sin(ph+off),bend=front?Math.max(0,Math.sin(ph+off+1.3))*1.1:-Math.max(0,Math.sin(ph+off-1))*.9,hy=-32-bob;
-    const k1x=hx+Math.sin(a)*14,k1y=hy+Math.cos(a)*14,b=a+bend,k2x=k1x+Math.sin(b)*14,k2y=k1y+Math.cos(b)*14;
-    g.strokeStyle=far?C.shade:C.body;g.lineWidth=7;g.beginPath();g.moveTo(hx,hy);g.lineTo(k1x,k1y);g.stroke();g.lineWidth=5;g.beginPath();g.moveTo(k1x,k1y);g.lineTo(k2x,k2y);g.stroke();
-    g.fillStyle=far?C.shade:C.body;g.beginPath();g.ellipse(k2x+2,k2y+.5,4.6,2.8,0,0,6.283);g.fill()}
-  /* tail held straight up with a hook at the tip */const tw=Math.sin(ph*.75)*4;
-  g.strokeStyle=C.body;g.lineWidth=8;g.beginPath();g.moveTo(-40,-40-bob);g.bezierCurveTo(-54,-62,-54+tw*.5,-92,-46+tw,-108);g.bezierCurveTo(-42+tw,-116,-32+tw*1.3,-116,-29+tw*1.4,-108);g.stroke();
-  g.strokeStyle="rgba(255,255,255,.14)";g.lineWidth=2.5;g.beginPath();g.moveTo(-47,-62);g.bezierCurveTo(-50,-80,-49+tw*.5,-94,-45+tw,-104);g.stroke();
-  /* body + neck + head as one flat shape, like the horses */g.fillStyle=C.body;
-  g.beginPath();g.ellipse(-4,-40-bob,41,18,0,0,6.283);g.fill();
-  g.beginPath();g.moveTo(22,-48-bob);g.quadraticCurveTo(34,-62-bob,42,-62-bob);g.lineTo(46,-44-bob);g.quadraticCurveTo(34,-28-bob,22,-28-bob);g.fill();
-  const hx=46,hy=-60-bob;g.beginPath();g.arc(hx,hy,15,0,6.283);g.fill();g.beginPath();g.ellipse(hx+8,hy+6,10,7.5,0,0,6.283);g.fill();
-  for(const ex of [-8,6]){g.beginPath();g.moveTo(hx+ex-6,hy-9);g.lineTo(hx+ex+1,hy-26);g.lineTo(hx+ex+8,hy-8);g.fill()}
-  g.fillStyle="#c99aa6";for(const ex of [-8,6]){g.beginPath();g.moveTo(hx+ex-2.5,hy-11);g.lineTo(hx+ex+1,hy-20);g.lineTo(hx+ex+4,hy-10);g.fill()}
-  /* soft sheen on the back */g.save();g.beginPath();g.ellipse(-4,-40-bob,41,18,0,0,6.283);g.clip();g.fillStyle="rgba(255,255,255,.1)";g.beginPath();g.ellipse(-4,-50-bob,34,6,0,0,6.283);g.fill();g.restore();
-  /* face */g.fillStyle=C.eye;g.beginPath();g.ellipse(hx+7,hy-3,3.4,2.6,0,0,6.283);g.fill();g.fillStyle="#1a120c";g.beginPath();g.ellipse(hx+7.6,hy-3,1,2.3,0,0,6.283);g.fill();
-  g.fillStyle=C.nose;g.beginPath();g.moveTo(hx+15,hy+3);g.lineTo(hx+19,hy+3);g.lineTo(hx+17,hy+6);g.fill();
-  g.strokeStyle="rgba(255,255,255,.6)";g.lineWidth=.9;g.beginPath();g.moveTo(hx+14,hy+7);g.lineTo(hx+27,hy+5);g.moveTo(hx+14,hy+8.5);g.lineTo(hx+26,hy+10);g.stroke();
-  g.restore()}
-function lunaTick(t){const W=innerWidth,H=innerHeight,D=devicePixelRatio||1;if(lunaC.width!==Math.round(W*D)||lunaC.height!==Math.round(H*D)){lunaC.width=Math.round(W*D);lunaC.height=Math.round(H*D);lunaC.style.width=W+"px";lunaC.style.height=H+"px"}
-  const g=lunaC.getContext("2d");g.setTransform(D,0,0,D,0,0);g.clearRect(0,0,W,H);if(!luna)return;const L=luna;
-  L.y=H-26;lunaC.style.opacity=document.querySelector(".overlay.open")?"0":"1";
-  L.x+=L.dir*W/210;L.ph+=.34;drawLuna(g,L,t);
-  if(L.dir>0?L.x>W+160:L.x<-160){luna=null;g.clearRect(0,0,W,H);return}
-  lunaRaf=requestAnimationFrame(lunaTick)}
-/* on brushing day: a stroll soon after the page opens, then about every 25 minutes in daylight */
-setInterval(()=>{if(RM||luna||$("night").classList.contains("on"))return;const h=new Date().getHours();if(h<7||h>=21)return;if(Date.now()-lunaLast<25*60000)return;if(horse)return;const P=lunaDay();if(P)lunaStart(P)},15000);
-lunaLast=Date.now()-24*60000;
 /* confetti bursts for Eid mornings and birthdays */
 function burst(){const cols=["#e03131","#f59f00","#2b8a3e","#1c7ed6","#7048e8","#e64980","#fab005"];
   for(let i=0;i<130;i++)confetti.push({x:Math.random()*innerWidth,y:-10-Math.random()*200,vx:(Math.random()-.5)*1.6,vy:1.5+Math.random()*2.2,a:Math.random()*6.28,va:(Math.random()-.5)*.25,c:cols[i%cols.length],w:5+Math.random()*5})}
