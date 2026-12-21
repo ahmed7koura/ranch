@@ -57,7 +57,7 @@ body:has(#alert[hidden]) #stage{grid-template-rows:146px auto minmax(0,1fr)}
 @media(prefers-reduced-motion:reduce){.next.urgent{animation:none;background:#c92a2a}}
 .next .lbl{color:rgba(255,255,255,.85);font-size:16px}
 .next .name{display:flex;align-items:baseline;gap:14px}
-.next .greet{margin-left:auto;align-self:center;font:600 18px "Noto Naskh Arabic","Amiri",serif;color:#f6d27a;text-align:right;line-height:1.3;max-width:78%;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.25)}.next .greet{position:relative;top:14px}.next .greet:empty{display:none}.next .greet{transition:opacity .35s;overflow:hidden}.next .greet.ltr{font:500 15px Outfit,sans-serif;color:rgba(255,236,190,.92);font-style:italic}
+.next .greet{margin-left:auto;align-self:center;font:600 18px "Noto Naskh Arabic","Amiri",serif;color:#f6d27a;text-align:right;line-height:1.3;max-width:78%;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.25)}.next .greet{position:relative;top:14px}.next .greet:empty{display:none}.next .greet{transition:opacity .35s;overflow:hidden}.next .greet:not(:empty){background:rgba(255,255,255,.93);color:#6a2c8c;text-shadow:none;border:1px solid rgba(232,194,106,.9);border-radius:999px;padding:5px 16px 7px;top:6px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-family:Amiri,"Noto Naskh Arabic",serif;font-weight:700}.next .greet.ltr{font:500 15px Outfit,sans-serif;color:rgba(255,236,190,.92);font-style:italic}
 .next .en{display:none}
 .next .ar{font-family:Amiri,serif;font-size:24px;font-weight:700;color:#f3d58a;line-height:1.05}
 .sub .arn{font-family:Amiri,serif;font-size:19px;font-weight:700;margin-right:6px}
@@ -325,7 +325,7 @@ svg[viewBox="0 0 64 28"]{transform:scaleX(-1)}
 .rtop>.rhead{align-self:start;padding-top:6px}.tmrbox{cursor:pointer}.tmrgo{float:right;font:600 12px Outfit,sans-serif;color:#7b1e2b;text-transform:none;letter-spacing:0}
 .evtog{display:block;margin-top:4px;min-height:26px;padding:2px 11px;border-radius:13px;border:0;background:#6b3e1e;color:#fff;font:600 12px Outfit,sans-serif;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(60,25,5,.3);min-width:112px;text-align:center}.evtog[hidden]{display:none}
 .ranch.evmode .rtop{grid-template-columns:auto minmax(0,1.25fr) minmax(0,200px) auto auto;gap:12px}
-.ranch.evmode .rmid b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:clip}
+.ranch.evmode .rmid b{font-size:18px;white-space:normal;overflow:visible;text-wrap:balance;overflow-wrap:normal;word-break:normal;line-height:1.12}
 .ranch.evmode .tripsub{white-space:normal;line-height:1.3;font-size:13px}
 .ranch.evmode .tripbtns{display:block;margin-top:3px}.ranch.evmode .tripbtns .tend,.ranch.evmode .tripsub .tend{margin-left:0}
 .ranch.evmode .rwear{font-size:16px;line-height:1.25}
@@ -1021,7 +1021,7 @@ function load(now){
   days={prev:calc(new Date(y,m,d-1)),today:calc(now),next:calc(new Date(y,m,d+1))};
   $("date").textContent=now.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"});
   $("hijri").textContent=hijri(now);
-  const sp=special(now);$("spec").textContent=sp;$("spec").hidden=!sp;
+  const sp=special(now);$("spec").textContent=sp;$("spec").hidden=true;/* shown in the prayer card instead */if(window.__spec!==sp){window.__spec=sp;try{greetIdx=0;rotateGreet()}catch(e){}}
   syncEvent();if(typeof ensureTrip==="function")ensureTrip();
   if(typeof renderTomorrow==="function")renderTomorrow();
 }
@@ -1138,8 +1138,9 @@ $("fFajr").addEventListener("change",e=>pick("fajr",e.target));
 function unlock(){
   const c=getCtx(),jobs=[];let ok=false;
   if(c){try{const b=c.createBuffer(1,1,22050),s=c.createBufferSource();s.buffer=b;s.connect(c.destination);s.start(0)}catch(e){}jobs.push(c.resume().then(()=>{if(c.state==="running")ok=true}))}
-  for(const a of Object.values(audio))if(a.src&&a.paused&&!athanBusy()){a.muted=true;a.volume=0;const pr=a.play();try{a.pause()}catch(e){}jobs.push(pr.then(()=>{a.pause();a.currentTime=0;ok=true}))}
-  return Promise.allSettled(jobs).then(()=>{Object.values(audio).forEach(a=>{if(a!==playingEl){try{a.pause()}catch(e){}a.currentTime=0}a.muted=false;a.volume=1});if(actx&&actx.state==="running"){ok=true;ctxKeep()}unlocked=ok;athanUI(ok?"":"Tap again for sound")});
+  /* the athan normally plays through Web Audio; only warm up the <audio> players when that path isn't ready, and keep them muted until they are confirmed stopped */
+  const needEl=!(abuf.main&&c);for(const a of Object.values(audio))if(needEl&&a.src&&a.paused&&!athanBusy()){a.muted=true;a.volume=0;a.dataset.warm="1";const pr=a.play();try{a.pause()}catch(e){}jobs.push(pr.then(()=>{a.pause();a.currentTime=0;ok=true}))}
+  return Promise.allSettled(jobs).then(()=>{Object.values(audio).forEach(a=>{if(a!==playingEl){try{a.pause()}catch(e){}try{a.currentTime=0}catch(e){}}if(a.paused||a===playingEl){a.muted=false;a.volume=1;delete a.dataset.warm}});if(actx&&actx.state==="running"){ok=true;ctxKeep()}unlocked=ok;athanUI(ok?"":"Tap again for sound")});
 }
 function athanUI(err){
   /* after any reload the iPad keeps sound off until one tap: say so loudly, not just on the small button */
@@ -1165,7 +1166,10 @@ function playAthan(k,n,a,manual){
   playingEl=el;el.currentTime=0;
   el.play().then(()=>{unlocked=true;athanUI();logAth({k,how:"element",ok:1})}).catch(err=>{logAth({k,how:"element",err:String(err&&err.name||err)});pendingPrayer=[k,n,a];playingEl=null;$("pMsg").textContent="Tap here to play the athan";unlocked=false;athanUI()});
 }
-function stopAthan(){try{$("athStop").hidden=true}catch(e){}if(wSrc){try{wSrc.stop()}catch(e){}wSrc=null}if(playingEl){playingEl.pause();playingEl.currentTime=0}playingEl=null;$("playing").classList.remove("open")}
+function stopAthan(){try{$("athStop").hidden=true}catch(e){}if(wSrc){try{wSrc.stop()}catch(e){}wSrc=null}for(const a of Object.values(audio)){try{a.pause();a.currentTime=0}catch(e){}}playingEl=null;$("playing").classList.remove("open")}
+/* guard: if any athan player is sounding when no athan was started (e.g. a warm-up that the iPad or AirPlay didn't stop), silence it straight away */
+setInterval(()=>{for(const a of Object.values(audio)){if(!a.paused&&a!==playingEl){try{a.pause();a.currentTime=0;a.muted=false;a.volume=1;delete a.dataset.warm}catch(e){}logAth({k:"stray-stopped"})}}},700);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")for(const a of Object.values(audio))if(!a.paused&&a!==playingEl){try{a.pause();a.currentTime=0}catch(e){}}});
 $("playing").addEventListener("click",e=>{if(pendingPrayer&&!athanBusy()){const p=pendingPrayer;pendingPrayer=null;playAthan(p[0],p[1],p[2],true);return}
   $("playing").classList.remove("open");if(athanBusy())$("athStop").hidden=false});
 $("athStop").addEventListener("click",e=>{e.stopPropagation();stopAthan()});
@@ -3119,7 +3123,7 @@ function dailyAyah(now){const hp=hijriParts(now),dn=Math.floor((now-new Date(202
   return L[(dn*7+3)%L.length]}
 let greetIdx=0;
 function rotateGreet(){const el=$("nGreet");if(!el)return;const now=new Date(),A=dailyAyah(now),g=el.dataset.greet||"";
-  const seq=[g].filter(Boolean),txt=seq.length?seq[greetIdx%seq.length]:"";/* the daily ayah/hadith lines were removed from the prayer card */greetIdx++;
+  const seq=[g,window.__spec||""].filter(Boolean),txt=seq.length?seq[greetIdx%seq.length]:"";/* the daily ayah/hadith lines were removed from the prayer card */greetIdx++;
   el.classList.toggle("ltr",/^[A-Za-z]/.test(txt));el.setAttribute("dir",/^[A-Za-z]/.test(txt)?"ltr":"rtl");
   el.style.opacity=0;setTimeout(()=>{el.textContent=txt;el.style.fontSize="";let fs=18;while(el.scrollWidth>el.clientWidth+1&&fs>12){fs-=1;el.style.fontSize=fs+"px"}el.style.opacity=1},350)}
 setInterval(rotateGreet,15000);setTimeout(rotateGreet,1200);
