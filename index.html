@@ -1516,16 +1516,17 @@ function hourRate(H,from,to,o){o=o||{};if(!H||!H.length)return null;const L=H.fi
   const fmt=d=>{const h=d.getHours();return h===12?"noon":(h%12||12)+(h<12?" AM":" PM")};
   const need=Math.min(2,S.length);
   if(!best||best.n<need){const counts={};for(const x of S)if(x.bad)counts[x.bad]=(counts[x.bad]||0)+1;const top=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
-    const arena=top&&/cold|wind/.test(top)&&top!=="dangerously cold";return {s:0,no:true,txt:(top||"rough weather all day")+(arena?" — indoor arena could still work":"")}}
+    const arena=top&&/cold|wind/.test(top)&&top!=="dangerously cold";return {s:0,no:true,txt:(top||"rough weather all day")+(arena?" · indoor arena?":"")}}
   const W=S.slice(best.a,best.b+1),lim=[...new Set(W.flatMap(x=>x.why||[]))];
   const icon={rain:"🌧",showers:"🌦",snow:"🌨",windy:"💨","bitter cold":"🥶",cold:"🥶","very hot":"🥵",hot:"🥵"};
   const sc=Math.max(4,Math.min(10,best.avg));let txt=lim.map(k=>{const i=W.findIndex(x=>(x.why||[]).includes(k));return `${icon[k]||""} ${k}${i>=2?` from ~${fmt(W[i].h.d)}`:""}`.trim()}).join(" · ");
   /* when the good stretch doesn't cover all the hours left, say when to go */
   const after=S.slice(best.b+1),before=S.slice(0,best.a),endD=new Date(+S[best.b].h.d+36e5);
   const reason=arr=>{const k={};for(const x of arr){const r=x.bad||(x.why&&x.why[0]);if(r)k[r]=(k[r]||0)+1}return Object.keys(k).sort((a,b)=>k[b]-k[a])[0]||"weather turns"};
-  let when="";if(after.length>=1&&best.b<S.length-1)when=`until ~${fmt(endD)} · ${icon[reason(after)]||"⚠️"} ${reason(after)} after that — ride before then`;
-  else if(before.length>=2&&best.a>0)when=`from ~${fmt(S[best.a].h.d)} · ${reason(before)} before that`;
-  return {s:sc,no:false,txt:[when,txt].filter(Boolean).join(" · "),lim,from:S[best.a].h.d,to:endD}}
+  let when="";if(after.length>=1&&best.b<S.length-1)when=`Ride before ${fmt(endD)} · ${reason(after)} after`;
+  else if(before.length>=2&&best.a>0)when=`Best from ${fmt(S[best.a].h.d)} · ${reason(before)} before`;
+  /* one short line: the timing if there is one, otherwise the two main things to know */
+  const short=when||lim.slice(0,2).map(k=>{const i=W.findIndex(x=>(x.why||[]).includes(k));return i>=2?`${k} after ${fmt(W[i].h.d)}`:k}).join(" · ");return {s:sc,no:false,txt:short?short[0].toUpperCase()+short.slice(1):"",lim,from:S[best.a].h.d,to:endD}}
 /* the riding hours for a date: today from now (or 7 AM) to sunset; other days 8 AM to sunset */
 function rideWindow(day){const now=new Date(),d0=new Date(day);d0.setHours(0,0,0,0);const today=d0.toDateString()===now.toDateString();
   let set=days&&days.today&&days.today.maghrib?new Date(d0.getFullYear(),d0.getMonth(),d0.getDate(),days.today.maghrib.getHours(),days.today.maghrib.getMinutes()):new Date(d0.getFullYear(),d0.getMonth(),d0.getDate(),17,0);
@@ -1543,7 +1544,7 @@ function noRide(e,x){if(!e)return null;x=x||{};const D=e.day||{},X=D.extended||{
   if(sn>=4)r.push(`heavy snow (${sn.toFixed(0)} in) — roads may not be drivable`);
   if(f!=null&&f>=105)r.push(`dangerous heat — feels like ${Math.round(f)}°`);
   const arena=r.length&&r.every(t=>/cold|wind/.test(t))&&!/ice|icy|snow|heat|dangerously/.test(r.join(" "));
-  return r.length?{r,txt:r.join(" and ")+(arena?" — indoor arena could still work":"")}:null}
+  return r.length?{r,txt:r.join(" and ")+(arena?" · indoor arena?":"")}:null}
 /* what to mention on a horse day that isn't perfect */
 function rideLims(e){if(!e)return [];const D=e.day||{},X=D.extended||{},L=[];const f=num(D.realFeelValue??D.realFeel)??num(D.temperature??D.displayTemperature),rp=num(D.rainProbabilityValue??D.precip)||0,
     sp=num(D.snowProbabilityValue)||0,g=num(X.gusts)||0,th=num(X.thunderstormProbability)||0;
@@ -1823,7 +1824,7 @@ try{
      const prep=[];if(tsn>=30)prep.push("pads & studs ready");if(tl!=null&&tl<10)prep.push("blankets out");else if(tl!=null&&tl<=20)prep.push("extra hay out");if(th!=null&&th>=85)prep.push("extra water & electrolytes");if(tg>=30)prep.push("secure loose items");
      const stPrep=[];if(stT){if(stT.has("rain")||stT.has("storm"))stPrep.push("clear the drains by the run-in");if(stT.has("wind")||stT.has("storm"))stPrep.push("secure anything loose","check fences");
        if(stT.has("snow")||stT.has("ice"))stPrep.push("hoof boots ready, extra hay in");stPrep.push("top off hay and water")}
-     plan=stT?["Storm tomorrow",`${stT.txt[0].toUpperCase()+stT.txt.slice(1)} — not a horse day. ${evening?"Tonight":"Today"}: ${stPrep.slice(0,3).join(", ")}`,"now bad"]:["Tomorrow",`${verdict}${win?" — "+win:""}${prep.length?` · ${evening?"Tonight":"Today"}: ${prep.join(", ")}`:""}`,"plan"]}}
+     plan=nrT?["Tomorrow",`Not a horse day — ${nrT.txt.split(" — ")[0]}. ${evening?"Tonight":"Today"}: ${stPrep.length?stPrep.slice(0,2).join(", "):"top off hay and water"}`,"now bad"]:stT?["Tomorrow",`${verdict} · ${evening?"tonight":"today"}: ${stPrep.slice(0,2).join(", ")}`,"warn"]:["Tomorrow",`${verdict}${win?" — "+win:""}${prep.length?` · ${evening?"Tonight":"Today"}: ${prep.join(", ")}`:""}`,"plan"]}}
   /* ---- outings: Great Falls running high after heavy rain, plus other horse parks within ~2 hours ---- */
   let outing=null;
   {const key=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1881,8 +1882,8 @@ try{
   if(!tips.some(t=>t[1]!=="info"))tips.unshift(["Perfect for a trail ride","good"],["Great day for turnout","good"]);
   const VV=VERD(s,!!NR),R=$("rVerdict");
   /* the forecast for the day can change as the weather service updates it: say so instead of silently flipping */
-  let was="";try{const dk=target.toDateString(),M=JSON.parse(localStorage.getItem("verd-first")||"{}");if(!M[dk]){for(const k in M)delete M[k];M[dk]=VV.lvl;localStorage.setItem("verd-first",JSON.stringify(M))}else if(M[dk]!==VV.lvl)was=`<span class="vwas">was “${esc(M[dk])}” earlier · forecast ${VERD(((["Not a","Not a great","Maybe a","Good","Great"].indexOf(M[dk])+1)||3)*2).n<VV.n?"improved":"got worse"}</span>`}catch(e){}
-  {const LM=NR?[]:(HRt?(HRt.txt?[HRt.txt]:[]):rideLims(dd)),arena=!NR&&VV.n<=3&&LM.length?" — indoor arena isn’t a bad idea":"";R.innerHTML=`<span class="lvl">${VV.lvl}</span> horse day${NR?`<span class="vlim">${esc(NR.txt)}</span>`:LM.length?`<span class="vlim">${esc(LM.join(" · ")+arena)}</span>`:""}${was}`}R.className="v-"+VV.cls;greatHorseDay=VV.n===5&&!evening;
+  let was="";if(0)try{const dk=target.toDateString(),M=JSON.parse(localStorage.getItem("verd-first")||"{}");if(!M[dk]){for(const k in M)delete M[k];M[dk]=VV.lvl;localStorage.setItem("verd-first",JSON.stringify(M))}else if(M[dk]!==VV.lvl)was=`<span class="vwas">was “${esc(M[dk])}” earlier · forecast ${VERD(((["Not a","Not a great","Maybe a","Good","Great"].indexOf(M[dk])+1)||3)*2).n<VV.n?"improved":"got worse"}</span>`}catch(e){}
+  {const LM=NR?[]:(HRt?(HRt.txt?[HRt.txt]:[]):rideLims(dd)),arena=!NR&&VV.n<=3&&LM.length?" · indoor arena?":"";R.innerHTML=`<span class="lvl">${VV.lvl}</span> horse day${NR?`<span class="vlim">${esc(NR.txt)}</span>`:LM.length?`<span class="vlim">${esc(LM.join(" · ")+arena)}</span>`:""}${was}`}R.className="v-"+VV.cls;greatHorseDay=VV.n===5&&!evening;
   const n=VV.n;$("rPips").innerHTML=[0,1,2,3,4].map(i=>`<svg viewBox="0 0 64 64" class="${i<n?"on":""}" aria-hidden="true">${SHOE}</svg>`).join("");
   $("rPips").setAttribute("aria-label",`${n} of 5`);
   {const F=feel,ex=[];let base="";
@@ -2997,6 +2998,15 @@ function drawSkier(g,x,y,s,ph){g.save();g.translate(x,y);g.scale(s,s);g.strokeSt
   g.fillStyle="rgba(255,255,255,.85)";for(let i=0;i<5;i++){g.beginPath();g.arc(bx-24-i*7,10-Math.random()*8,2+Math.random()*2,0,6.283);g.fill()}
   g.restore()}
 /* tap the horse: a whinny and a hello */
+/* hoofbeats: a canter rhythm (da-da-DUM … da-da-DUM) on soft ground, fading as the horse passes */
+function gallop(){const c=typeof getCtx==="function"&&getCtx();if(!c)return;try{if(c.state!=="running")c.resume();const t0=c.currentTime+.02,out=c.createGain(),lp=c.createBiquadFilter();
+  lp.type="lowpass";lp.frequency.value=1400;out.gain.value=.9;lp.connect(out);out.connect(c.destination);
+  const nb=c.createBuffer(1,c.sampleRate*.12|0,c.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=(Math.random()*2-1)*Math.pow(1-i/nd.length,3);
+  const hit=(t,amp,pitch)=>{/* body thump */const o=c.createOscillator(),g=c.createGain();o.type="sine";o.frequency.setValueAtTime(pitch,t);o.frequency.exponentialRampToValueAtTime(pitch*.45,t+.09);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(amp,t+.004);g.gain.exponentialRampToValueAtTime(.001,t+.13);o.connect(g);g.connect(lp);o.start(t);o.stop(t+.15);
+    /* dirt / turf click */const n=c.createBufferSource(),f=c.createBiquadFilter(),ng=c.createGain();n.buffer=nb;f.type="bandpass";f.frequency.value=700+Math.random()*300;f.Q.value=.9;ng.gain.value=amp*.9;n.connect(f);f.connect(ng);ng.connect(lp);n.start(t)};
+  const stride=.36,N=6;for(let k=0;k<N;k++){const base=t0+k*stride,fade=k<2?.55+k*.25:1-(k-2)/(N+1),jit=()=>(Math.random()-.5)*.012;
+    hit(base+jit(),.32*fade,150);hit(base+.075+jit(),.34*fade,135);hit(base+.16+jit(),.5*fade,115)}}catch(e){}}
 function neigh(){const c=typeof getCtx==="function"&&getCtx();if(!c)return;try{if(c.state!=="running")c.resume();const t=c.currentTime+.02,o=c.createOscillator(),v=c.createOscillator(),vg=c.createGain(),gn=c.createGain(),f=c.createBiquadFilter();
   o.type="sawtooth";f.type="bandpass";f.frequency.value=1400;f.Q.value=1.2;v.frequency.value=11;vg.gain.value=60;v.connect(vg);vg.connect(o.frequency);
   o.frequency.setValueAtTime(700,t);o.frequency.linearRampToValueAtTime(1150,t+.25);o.frequency.linearRampToValueAtTime(520,t+1.3);
