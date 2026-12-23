@@ -478,7 +478,7 @@ body:not(.standalone) .saonly{display:none!important}
 .rpprev{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rpprev .rpn{font:600 14px Outfit,sans-serif;color:#7b1e2b;width:100%}.rpprev button{padding:5px 10px;border-radius:999px;border:1.5px solid #c9a46a;background:#fff;color:#5a3a1e;font:600 13px Outfit,sans-serif;cursor:pointer}.rpprev button.skip{text-decoration:line-through;opacity:.45;border-style:dashed}
 .evrep{font-size:.85em;opacity:.8}#fEvents .evcard .evmore,#evUp .evcard .evmore{display:block!important;margin-top:5px!important;width:max-content;padding:3px 10px!important;border-radius:999px;background:#f3e3c4!important;color:#7b1e2b!important;font:600 13px Outfit,sans-serif!important;cursor:pointer}#evRepScope[hidden],#evRepMore[hidden]{display:none!important}
 #evBinBtn{margin-left:6px}.evbin .ew{color:#2b8a3e!important;font-weight:700}.evcard.evbin{background:#fbf6ec!important;opacity:1!important}
-#rVerdict .vlim{display:block;font-size:13px;font-weight:600;letter-spacing:0;opacity:.85;margin-top:2px;font-family:Outfit,system-ui,sans-serif}</style>
+#rVerdict .vlim{display:block;font-size:13px;font-weight:600;letter-spacing:0;opacity:.85;margin-top:2px;font-family:Outfit,system-ui,sans-serif}.wx{cursor:pointer}.hhwrap h2{font-family:"Cormorant Garamond",Georgia,serif;font-size:30px;margin:0 0 10px;font-weight:600}.hhwrap h2 span{font-size:16px;opacity:.6;font-family:Outfit,system-ui,sans-serif}.hhtab{width:100%;border-collapse:collapse;font-family:Outfit,system-ui,sans-serif;font-size:17px}.hhtab td{padding:6px 8px;border-bottom:1px solid rgba(0,0,0,.06);vertical-align:middle}.hhtab .hhday td{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.55;padding-top:14px;border-bottom:none}.hhtab .hht{width:84px;font-weight:600}.hhtab .hhi svg{width:30px;height:30px;display:block}.hhtab .hhtemp{font-weight:700;font-size:19px}.hhtab small{display:block;font-size:12px;font-weight:500;opacity:.65}.hhtab .wet{color:#2f6db3;font-weight:700}.hhtab .windy{color:#a0521d;font-weight:700}.hhtab .hhnow{background:rgba(232,194,106,.18)}</style>
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -1452,7 +1452,7 @@ function renderDays(r){
 }
 function renderHours(r){
   const L=pay(r).hourlyForecast;if(!Array.isArray(L))return;
-  hourly=L.map(e=>({d:new Date(e.date),t:e.temperatureValue,i:e.icon,p:parseInt(e.precip,10),c:num((e.extended||{}).cloudCoverValue)})).filter(e=>!isNaN(e.d));
+  hourly=L.map(e=>({d:new Date(e.date),t:e.temperatureValue,i:e.icon,p:parseInt(e.precip,10),c:num((e.extended||{}).cloudCoverValue),w:num((e.extended||{}).windValue??(e.extended||{}).wind),g:num((e.extended||{}).gusts),f:num(e.realFeelValue??e.realFeel),ph:e.phrase||e.iconPhrase||""})).filter(e=>!isNaN(e.d));
   keep(hourly);drawHours();
 }
 const hsvg=$("hours");
@@ -1502,7 +1502,8 @@ function noRide(e,x){if(!e)return null;x=x||{};const D=e.day||{},X=D.extended||{
   else if(f!=null&&f<20&&g>=30)r.push(`bitter cold with strong wind — feels like ${Math.round(f)}°, gusts to ${Math.round(g)} mph`);
   if(sn>=4)r.push(`heavy snow (${sn.toFixed(0)} in) — roads may not be drivable`);
   if(f!=null&&f>=105)r.push(`dangerous heat — feels like ${Math.round(f)}°`);
-  return r.length?{r,txt:r.join(" and ")}:null}
+  const arena=r.length&&r.every(t=>/cold|wind/.test(t))&&!/ice|icy|snow|heat|dangerously/.test(r.join(" "));
+  return r.length?{r,txt:r.join(" and ")+(arena?" — indoor arena could still work":"")}:null}
 /* what to mention on a horse day that isn't perfect */
 function rideLims(e){if(!e)return [];const D=e.day||{},X=D.extended||{},L=[];const f=num(D.realFeelValue??D.realFeel)??num(D.temperature??D.displayTemperature),rp=num(D.rainProbabilityValue??D.precip)||0,
     sp=num(D.snowProbabilityValue)||0,g=num(X.gusts)||0,th=num(X.thunderstormProbability)||0;
@@ -3360,6 +3361,14 @@ function placeGreet(){try{const g=$("nGreet");if(!g||!g.textContent)return;const
   const cr=c.getBoundingClientRect(),tr=top.getBoundingClientRect(),br=bar.getBoundingClientRect(),h=g.offsetHeight;if(!h||!br.height)return;
   g.style.top=Math.round((tr.bottom+br.top)/2-h/2-cr.top)+"px";g.style.right=Math.max(8,Math.round(cr.right-br.right))+"px"}catch(e){}}
 addEventListener("resize",()=>setTimeout(placeGreet,80));setInterval(placeGreet,30000);try{document.fonts&&document.fonts.ready.then(()=>setTimeout(placeGreet,100))}catch(e){}
+/* tap the weather box: the next 24 hours, hour by hour */
+function openHourly(){const H=(hourly||[]).filter(h=>+h.d>=Date.now()-3600e3).slice(0,24);if(!H.length){toast("Hourly forecast is still loading");return}
+  const tl=d=>{const h=d.getHours();return h===0?"12 AM":h===12?"Noon":(h%12)+(h<12?" AM":" PM")},dayL=d=>d.toDateString()===new Date().toDateString()?"Today":"Tomorrow";
+  let last="";const rows=H.map(h=>{const dl=dayL(h.d),sep=dl!==last?`<tr class="hhday"><td colspan="5">${dl}</td></tr>`:"";last=dl;
+    const wet=h.p>=50,wind=h.g!=null&&h.g>=25;return sep+`<tr${h.d.getHours()===new Date().getHours()&&dl==="Today"?' class="hhnow"':""}><td class="hht">${tl(h.d)}</td><td class="hhi"><svg viewBox="0 0 64 64">${icon(h.i)}</svg></td><td class="hhtemp">${h.t!=null?Math.round(h.t)+"°":"—"}${h.f!=null&&Math.abs(h.f-h.t)>=4?`<small>feels ${Math.round(h.f)}°</small>`:""}</td><td class="hhp${wet?" wet":""}">💧 ${isNaN(h.p)?0:h.p}%</td><td class="hhw${wind?" windy":""}">${h.w!=null?"💨 "+Math.round(h.w)+" mph"+(h.g!=null&&h.g>h.w+4?`<small>gusts ${Math.round(h.g)}</small>`:""):""}</td></tr>`}).join("");
+  $("moreBox").classList.remove("hxmode");$("moreBox").innerHTML=`<div class="hhwrap"><h2>Next 24 hours${cfg.city?` <span>· ${esc(cfg.city)}</span>`:""}</h2><table class="hhtab"><tbody>${rows}</tbody></table></div><p class="note" style="text-align:center">Tap anywhere to go back</p>`;
+  $("more").classList.add("open");$("moreBox").scrollTop=0}
+document.querySelector(".wx").addEventListener("click",e=>{if(e.target.closest("button,a"))return;openHourly()});
 let hxTap=null;
 function okFA(){const fa=$("fAlert");const b=horseBox(new Date());
   if(b){fa.innerHTML=b[1];fa.className="falert hx"+(b[2]?" tap":"");hxTap=b[2]}else{fa.textContent="";fa.className="falert hx";hxTap=null}}
