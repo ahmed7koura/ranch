@@ -1497,15 +1497,16 @@ function mapHour(e){const X=e.extended||{};return {d:new Date(e.date),t:e.temper
 /* one hour: 0–10, or a danger reason. M rides whenever she can: rain and cold only cost a little */
 function hourScore(h,icy){let s=10,bad=null,why=[];const f=h.f??h.t,g=h.g||0,p=isNaN(h.p)?0:h.p,c=h.code;
   const thunder=c!=null&&c>=95,frz=c!=null&&[56,57,66,67].includes(c),heavySnow=(h.sn||0)>=1;
-  if(f!=null&&f<=10)bad="dangerously cold";else if(f!=null&&f>=105)bad="dangerous heat";else if(g>=45)bad="windstorm";else if(f!=null&&f<20&&g>=30)bad="bitter cold with strong wind";
+  /* only real danger stops a ride */
+  if(f!=null&&f<=5)bad="dangerously cold";else if(f!=null&&f>=105)bad="dangerous heat";else if(g>=45)bad="windstorm";else if(f!=null&&f<10&&g>=35)bad="bitter cold with strong wind";
   else if(frz)bad="freezing rain";else if(icy)bad="icy footing";else if(heavySnow)bad="heavy snow";else if(thunder)bad="thunderstorms";
   if(bad)return {s:0,bad};
-  if(p>=70||(h.r||0)>=.1){s-=3;why.push("rain")}else if(p>=40){s-=1;why.push("showers")}
-  if((h.sn||0)>0||(c!=null&&c>=71&&c<=86)){s-=2;why.push("snow")}
-  if(g>=35){s-=4;why.push("windy")}else if(g>=25){s-=2;why.push("windy")}else if(g>=18)s-=.5;
-  if(f!=null){if(f<20){s-=4;why.push("bitter cold")}else if(f<25){s-=3;why.push("bitter cold")}else if(f<35){s-=1.5;why.push("cold")}else if(f<45)s-=.5;
-    if(f>=100){s-=4;why.push("very hot")}else if(f>=95){s-=3;why.push("hot")}else if(f>=88){s-=1.5;why.push("hot")}}
-  if(f!=null&&g>=25&&f<25)s-=1;
+  /* M goes out in almost any weather — these only nudge the rating and get mentioned */
+  if(p>=70||(h.r||0)>=.1){s-=1.5;why.push("rain")}else if(p>=40){s-=.5;why.push("showers")}
+  if((h.sn||0)>0||(c!=null&&c>=71&&c<=86)){s-=1;why.push("snow")}
+  if(g>=35){s-=2;why.push("windy")}else if(g>=25){s-=1;why.push("windy")}
+  if(f!=null){if(f<20){s-=1.5;why.push("bitter cold")}else if(f<25){s-=1;why.push("bitter cold")}else if(f<35){s-=.5;why.push("cold")}
+    if(f>=100){s-=3;why.push("very hot")}else if(f>=95){s-=2;why.push("hot")}else if(f>=88){s-=1;why.push("hot")}}
   return {s:Math.max(0,s),why}}
 /* rate a stretch of hours. Returns null when there isn't enough hourly data */
 function hourRate(H,from,to,o){o=o||{};if(!H||!H.length)return null;const L=H.filter(h=>h.d>=new Date(+from-30*60000)&&h.d<to);const span=(to-from)/36e5;if(!L.length||L.length<Math.min(3,span*.6))return null;
@@ -1516,7 +1517,7 @@ function hourRate(H,from,to,o){o=o||{};if(!H||!H.length)return null;const L=H.fi
   let best=null;for(const r of runs){const n=r.b-r.a+1;if(n<need)continue;const avg=S.slice(r.a,r.b+1).reduce((x,y)=>x+y.s,0)/n,sc=avg+Math.min(n,12)*.3;if(!best||sc>best.sc)best={a:r.a,b:r.b,n,avg,sc}}
   const fmt=d=>{const h=d.getHours();return h===12?"noon":(h%12||12)+(h<12?" AM":" PM")};
   if(!best||best.n<need){const counts={};for(const x of S)if(x.bad)counts[x.bad]=(counts[x.bad]||0)+1;const top=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0];
-    const arena=top&&/cold|wind/.test(top)&&top!=="dangerously cold";return {s:0,no:true,txt:(top||"rough weather all day")+(arena?" · indoor arena?":"")}}
+    const arena=top&&/cold|wind/.test(top)&&top!=="dangerously cold";return {s:0,no:true,txt:(top||"rough weather all day")}}
   const W=S.slice(best.a,best.b+1),lim=[...new Set(W.flatMap(x=>x.why||[]))];
   const icon={rain:"🌧",showers:"🌦",snow:"🌨",windy:"💨","bitter cold":"🥶",cold:"🥶","very hot":"🥵",hot:"🥵"};
   const sc=Math.max(4,Math.min(10,best.avg));let txt=lim.map(k=>{const i=W.findIndex(x=>(x.why||[]).includes(k));return `${icon[k]||""} ${k}${i>=2?` from ~${fmt(W[i].h.d)}`:""}`.trim()}).join(" · ");
@@ -1526,7 +1527,7 @@ function hourRate(H,from,to,o){o=o||{};if(!H||!H.length)return null;const L=H.fi
   let when="";if(after.length>=1&&best.b<S.length-1)when=`Ride before ${fmt(endD)} · ${reason(after)} after`;
   else if(before.length>=2&&best.a>0)when=`Best from ${fmt(S[best.a].h.d)} · ${reason(before)} before`;
   /* one short line: the timing if there is one, otherwise the two main things to know */
-  const short=when||lim.slice(0,2).map(k=>{const i=W.findIndex(x=>(x.why||[]).includes(k));return i>=2?`${k} after ${fmt(W[i].h.d)}`:k}).join(" · ");return {s:sc,no:false,txt:short?short[0].toUpperCase()+short.slice(1):"",lim,from:S[best.a].h.d,to:endD}}
+  const grp={};for(const k of lim.slice(0,2)){const i=W.findIndex(x=>(x.why||[]).includes(k)),t=i>=2?fmt(W[i].h.d):"";(grp[t]=grp[t]||[]).push(k)}const short=when||Object.entries(grp).map(([t,ks])=>ks.join(" & ")+(t?` after ${t}`:"")).join(" · ");return {s:sc,no:false,txt:short?short[0].toUpperCase()+short.slice(1):"",lim,from:S[best.a].h.d,to:endD}}
 /* the riding hours for a date: today from now (or 7 AM) to sunset; other days 8 AM to sunset */
 function rideWindow(day){const now=new Date(),d0=new Date(day);d0.setHours(0,0,0,0);const today=d0.toDateString()===now.toDateString();
   let set=days&&days.today&&days.today.maghrib?new Date(d0.getFullYear(),d0.getMonth(),d0.getDate(),days.today.maghrib.getHours(),days.today.maghrib.getMinutes()):new Date(d0.getFullYear(),d0.getMonth(),d0.getDate(),17,0);
@@ -1537,14 +1538,14 @@ function dayRateH(day,o){const H=(barnHourly&&barnHourly.length?barnHourly:hourl
 function noRide(e,x){if(!e)return null;x=x||{};const D=e.day||{},X=D.extended||{},N=e.night||{},NX=N.extended||{},r=[];
   const hi=num(D.temperature??D.displayTemperature),f=num(D.realFeelValue??D.realFeel)??hi,g=num(X.gusts)||0,th=num(X.thunderstormProbability)||0,
     sn=num(X.snowValue??X.snow)||0,ice=num(X.iceValue??X.ice)||0,iceP=num(D.iceProbabilityValue)||0;
-  if((f!=null&&f<=10)||(hi!=null&&hi<=15))r.push(`dangerously cold — feels like ${Math.round(f??hi)}°`);
+  if((f!=null&&f<=5)||(hi!=null&&hi<=12))r.push(`dangerously cold — feels like ${Math.round(f??hi)}°`);
   if(ice>=.05||iceP>=40)r.push("ice / freezing rain");else if(x.past!=null&&x.past>=.1&&hi!=null&&hi<=32)r.push("the rain/snow has frozen — icy footing and roads");
   if(g>=45||(th>=60&&g>=30))r.push(`windstorm — gusts to ${Math.round(g)} mph`);
-  else if(f!=null&&f<20&&g>=30)r.push(`bitter cold with strong wind — feels like ${Math.round(f)}°, gusts to ${Math.round(g)} mph`);
+  else if(f!=null&&f<10&&g>=35)r.push(`bitter cold with strong wind — feels like ${Math.round(f)}°, gusts to ${Math.round(g)} mph`);
   if(sn>=4)r.push(`heavy snow (${sn.toFixed(0)} in) — roads may not be drivable`);
   if(f!=null&&f>=105)r.push(`dangerous heat — feels like ${Math.round(f)}°`);
   const arena=r.length&&r.every(t=>/cold|wind/.test(t))&&!/ice|icy|snow|heat|dangerously/.test(r.join(" "));
-  return r.length?{r,txt:r.join(" and ")+(arena?" · indoor arena?":"")}:null}
+  return r.length?{r,txt:r.join(" and ")}:null}
 /* what to mention on a horse day that isn't perfect */
 function rideLims(e){if(!e)return [];const D=e.day||{},X=D.extended||{},L=[];const f=num(D.realFeelValue??D.realFeel)??num(D.temperature??D.displayTemperature),rp=num(D.rainProbabilityValue??D.precip)||0,
     sp=num(D.snowProbabilityValue)||0,g=num(X.gusts)||0,th=num(X.thunderstormProbability)||0;
@@ -1552,10 +1553,10 @@ function rideLims(e){if(!e)return [];const D=e.day||{},X=D.extended||{},L=[];con
   if(th>=40)L.push("⛈ storms");else if(rp>=40)L.push(rp>=70?"🌧 rain":"🌦 showers");
   if(sp>=30)L.push("🌨 snow — check roads");if(g>=25)L.push("💨 windy");return L}
 function dayScore(e){const D=e.day||{},X=D.extended||{};let s=10;
-  const th=num(X.thunderstormProbability)||0,rp=num(D.rainProbabilityValue??D.precip)||0,rh=num(D.hoursOfRain)||0,g=num(X.gusts)||0,w=num(X.wind)||0,
+  const th=num(X.thunderstormProbability)||0,rp=num(D.rainProbabilityValue??D.precip)||0,rh=num(D.hoursOfRain)||0,g=num(X.gusts)||0,
     f=num(D.realFeelValue??D.realFeel)??num(D.temperature??D.displayTemperature),ip=num(D.iceProbabilityValue)||0,sp=num(D.snowProbabilityValue)||0;
-  if(th>=40)s-=3;else if(th>=20)s-=1;if(rp>=70&&rh>=3)s-=(f!=null&&f<45?3:2);else if(rp>=40)s-=1;if(g>=30)s-=2;else if(g>=20||w>=15)s-=1;
-  if(f!=null){if(f<15)s-=5;else if(f<25)s-=4;else if(f<35)s-=2;else if(f<45)s-=1;if(f>=100)s-=4;else if(f>=95)s-=3;else if(f>=85)s-=1}if(ip>=20)s-=2;if(sp>=30)s-=2;if(f!=null&&f<25&&(g>=25||w>=15))s-=2;
+  if(th>=40)s-=2;if(rp>=70&&rh>=3)s-=1.5;else if(rp>=40)s-=.5;if(g>=35)s-=2;else if(g>=25)s-=1;
+  if(f!=null){if(f<20)s-=1.5;else if(f<25)s-=1;else if(f<35)s-=.5;if(f>=100)s-=3;else if(f>=95)s-=2;else if(f>=88)s-=1}if(ip>=20)s-=2;if(sp>=30)s-=1;
   return Math.max(4,s)}
 let tripDaily=null,tripUnsub=null,bestH=null;
 const dkey2=d=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`;
@@ -1598,14 +1599,14 @@ try{
   const iceP=num(D.iceProbabilityValue)||0,snowP=num(D.snowProbabilityValue)||0,uv=num(X.uv&&X.uv.value)||0;
   const past=RC?num(((RC.extended||{}).precipSummary||{}).past24Hours):null;
   let s=10;const tips=[];
-  if(thP>=40){s-=3;tips.push(["Storms likely — make sure they can reach the shelter","bad"])}else if(thP>=20){s-=1;tips.push(["Storms possible — keep an eye on the sky","warn"])}
-  if(rainP>=70&&rainH>=3){s-=(feel!=null&&feel<45?3:2);tips.push(["Wet day — arena over trails, rain sheet ready","warn"])}else if(rainP>=40){s-=1;tips.push(["Showers possible — check the shelter is clear","warn"])}
-  if(gust>=30){s-=2;tips.push([`Gusts to ${Math.round(gust)} mph — expect spooky horses`,"bad"])}else if(gust>=20||wind>=15){s-=1;tips.push(["Breezy — horses may be fresh","warn"])}
+  if(thP>=40){s-=2;tips.push(["Storms likely — make sure they can reach the shelter","bad"])}else if(thP>=20){s-=1;tips.push(["Storms possible — keep an eye on the sky","warn"])}
+  if(rainP>=70&&rainH>=3){s-=1.5;tips.push(["Wet day — arena over trails, rain sheet ready","warn"])}else if(rainP>=40){s-=.5;tips.push(["Showers possible — check the shelter is clear","warn"])}
+  if(gust>=30){s-=1.5;tips.push([`Gusts to ${Math.round(gust)} mph — expect spooky horses`,"bad"])}else if(gust>=20||wind>=15){s-=.5;tips.push(["Breezy — horses may be fresh","warn"])}
   if(feel!=null){
-    if(feel<15){s-=5;tips.push(["Bitter cold — short ride, long warm-up, cooler after","bad"])}else if(feel<25){s-=4;tips.push(["Bitter cold — short rides, long warm-up","bad"])}else if(feel<35){s-=2;tips.push(["Cold — gloves and warm layers","warn"])}else if(feel<45){s-=1;tips.push(["Chilly — bring your gloves","info"])}
+    if(feel<15){s-=1.5;tips.push(["Bitter cold — long warm-up, cooler after","warn"])}else if(feel<25){s-=1;tips.push(["Bitter cold — short rides, long warm-up","bad"])}else if(feel<35){s-=.5;tips.push(["Cold — gloves and warm layers","warn"])}else if(feel<45){s-=0;tips.push(["Chilly — bring your gloves","info"])}
     if(feel>=100){s-=4;tips.push(["Very hot — ride at dawn, hose down, electrolytes","bad"])}else if(feel>=95){s-=3;tips.push(["Heat — ride early, hose down, electrolytes","bad"])}else if(feel>=85){s-=1;tips.push(["Warm — ride early, extra water","warn"])}}
-  if(iceP>=20){s-=2;tips.push(["Ice possible — watch footing, check troughs","bad"])}if(snowP>=30){s-=2;tips.push(["Snow — check the roads before you haul; studs or pads for footing","warn"])}
-  if(feel!=null&&feel<25&&(gust>=25||wind>=15)){s-=2;tips.push(["Bitter cold with wind — short ride or indoor arena; cooler on after","bad"])}if(past!=null&&past>=.5){s-=.5;tips.push(["Muddy footing — pick hooves when you visit","info"])}
+  if(iceP>=20){s-=2;tips.push(["Ice possible — watch footing, check troughs","bad"])}if(snowP>=30){s-=1;tips.push(["Snow — check the roads before you haul; studs or pads for footing","warn"])}
+  if(feel!=null&&feel<25&&(gust>=25||wind>=15)){tips.push(["Bitter cold and wind — long warm-up, cooler on after","warn"])}if(past!=null&&past>=.5){s-=.5;tips.push(["Muddy footing — pick hooves when you visit","info"])}
   if(lo!=null&&lo<=32)tips.push([`Low ${Math.round(lo)}° tonight — extra hay keeps them warm; check water for ice`,"info"]);else if(lo!=null&&lo<=40)tips.push([`Low ${Math.round(lo)}° tonight — their winter coats have it covered`,"info"]);
   if(uv>=6)tips.push(["Strong sun — fly masks for pink noses","info"]);
   const hum=RC?num((RC.extended||{}).humidityValue??(RC.extended||{}).humidity):null,tNow=RC?num(RC.temperatureValue):null;
@@ -1716,7 +1717,7 @@ try{
      if(by)E.push(["Mud",`Drying out — trails should be good by ${by.toLocaleDateString("en-US",{weekday:"long"})}`,"info"])}
    else if(!muddy&&dry>=3&&rainP<30&&!evening)E.push(["Trails","Trails dry — good trail day","ok"]);
    /* fresh horse */
-   if((gust>=20||wind>=15)&&feel!=null&&feel<45)E.push(["Karim","May be fresh in the wind — lunge first","warn"]);
+   if((gust>=20||wind>=15)&&feel!=null&&feel<45)E.push(["Horses","All of them may be fresh in the wind — lunge first","warn"]);
    /* cold bits */
    const tRide=evening?lo:tN;if(tRide!=null&&tRide<=32)E.push(["Tack",`${Math.round(tRide)}° — warm the bits before bridling`,"info"]);
    /* cool-down after rides (winter coats) */
@@ -1883,7 +1884,7 @@ try{
   const VV=VERD(s,!!NR),R=$("rVerdict");
   /* the forecast for the day can change as the weather service updates it: say so instead of silently flipping */
   let was="";if(0)try{const dk=target.toDateString(),M=JSON.parse(localStorage.getItem("verd-first")||"{}");if(!M[dk]){for(const k in M)delete M[k];M[dk]=VV.lvl;localStorage.setItem("verd-first",JSON.stringify(M))}else if(M[dk]!==VV.lvl)was=`<span class="vwas">was “${esc(M[dk])}” earlier · forecast ${VERD(((["Not a","Not a great","Maybe a","Good","Great"].indexOf(M[dk])+1)||3)*2).n<VV.n?"improved":"got worse"}</span>`}catch(e){}
-  {const LM=NR?[]:(HRt?(HRt.txt?[HRt.txt]:[]):rideLims(dd)),arena=!NR&&VV.n<=3&&LM.length?" · indoor arena?":"";R.innerHTML=`<span class="lvl">${VV.lvl}</span> horse day${NR?`<span class="vlim">${esc(NR.txt)}</span>`:LM.length?`<span class="vlim">${esc(LM.join(" · ")+arena)}</span>`:""}${was}`}R.className="v-"+VV.cls;greatHorseDay=VV.n===5&&!evening;
+  {const LM=NR?[]:(HRt?(HRt.txt?[HRt.txt]:[]):rideLims(dd)),arena="";R.innerHTML=`<span class="lvl">${VV.lvl}</span> horse day${NR?`<span class="vlim">${esc(NR.txt)}</span>`:LM.length?`<span class="vlim">${esc(LM.join(" · ")+arena)}</span>`:""}${was}`}R.className="v-"+VV.cls;greatHorseDay=VV.n===5&&!evening;
   const n=VV.n;$("rPips").innerHTML=[0,1,2,3,4].map(i=>`<svg viewBox="0 0 64 64" class="${i<n?"on":""}" aria-hidden="true">${SHOE}</svg>`).join("");
   $("rPips").setAttribute("aria-label",`${n} of 5`);
   {const F=feel,ex=[];let base="";
@@ -3913,7 +3914,7 @@ function hdOpen(){const RD=barnDaily||dailyList;const t0=new Date();t0.setHours(
   const hiF=e=>num((e.day||{}).temperature??(e.day||{}).displayTemperature),loF=e=>num((e.night||{}).temperature??(e.night||{}).displayTemperature);
   $("hdWhere").textContent=cfg.city?"· "+cfg.city:"";
   $("hdList").innerHTML=L.length?L.map(([d,e])=>{const HRd=dayRateH(d),st=HRd?(HRd.no?{txt:HRd.txt}:null):noRide(e),s=HRd?(HRd.no?0:HRd.s):(st?0:dayScore(e)),n=Math.round(s/2);
-    const V0=VERD(s,!!st),V=[V0.txt+(!st&&V0.n<=3&&rideLims(e).length?" · indoor arena isn’t a bad idea":""),V0.cls];
+    const V0=VERD(s,!!st),V=[V0.txt,V0.cls];
     const D=e.day||{},X=D.extended||{},rp=num(D.rainProbabilityValue??D.precip)||0,g=num(X.gusts)||0,f=num(D.realFeelValue??D.realFeel),hi=hiF(e),lo=loF(e),sp=num(D.snowProbabilityValue)||0;
     const why=st?st.txt:HRd&&HRd.txt?HRd.txt:[f!=null&&f<32?`cold — feels like ${Math.round(f)}°`:f!=null&&f>=88?`hot — feels like ${Math.round(f)}°`:"",rp>=40?`${rp}% rain`:"",sp>=30?`${sp}% snow`:"",g>=20?`gusts ${Math.round(g)} mph`:""].filter(Boolean).join(" · ")||"comfortable, dry and calm";
     const pips=[0,1,2,3,4].map(i=>`<svg viewBox="0 0 64 64" class="${i<n?"on":""}" aria-hidden="true">${SHOE}</svg>`).join("");
