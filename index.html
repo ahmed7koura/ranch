@@ -1391,8 +1391,7 @@ function renderTrip(){{const rk=document.querySelector(".ranch");if(rk)rk.classL
   else if(g>=35)road.push(li(`<b>Wind</b> gusts ${Math.round(g)} mph — rough day to haul a trailer`,"now bad"));
   if(driveH!=null&&driveH>=2.5){const stops=[];for(let h=2.5;h<driveH;h+=2.5)stops.push(ft(new Date(+dep+h*3600000)));road.push(li(`<b>Stops</b> pull over around ${stops.join(" and ")} — offer water and a flake, check legs`,"info"))}
   else road.push(li(`<b>Drive</b> short haul — hay nets up before you leave, water on arrival`,"info"));
-  if(arr){const during=NAMES.filter(([k2])=>k2!=="sunrise").map(([k2,,ar])=>[ar,P[k2]]).filter(([,t])=>t>=dep&&t<=home);
-    if(during.length)road.push(li(`<b>Prayers on the trip</b> ${during.map(([a,t])=>`<bdi>${a}</bdi> ${ft(t)}`).join(" · ")}`,"plan"))}
+  if(arr){for(const [t,c] of prayTips(P,dep,arr,home&&driveH!=null?new Date(+home-driveH*3600000):arr,home,(T.name||"").split(",")[0]))road.push(li(t,c))}
   if(hi!=null&&hi>=85)road.push(li("<b>Heat</b> leave early, vents open, never park the trailer in the sun","warn"));
   if(lo!=null&&lo<=35)road.push(li("<b>Cold</b> a sheet or light blanket for the ride, vents cracked for fresh air","info"));
   if(back&&home>P.maghrib){const latest=new Date(+P.maghrib-driveH*3600000);
@@ -1417,6 +1416,22 @@ function evOver(e,now){now=now||new Date();if(!e||!/^\d{4}-\d{2}-\d{2}$/.test(e.
   if(last<t0)return true;if(last>t0)return false;let end;if(L>1)end=15;else{const [hh,mm]=(e.time||"09:00").split(":").map(Number),dur=/lesson/i.test(e.kind||e.name)?2:/clinic/i.test(e.kind||e.name)?7:5;end=hh+(mm||0)/60+dur}return now.getHours()+now.getMinutes()/60>=Math.min(end,21)}
 function evDayOf(off){const t0=new Date();t0.setHours(0,0,0,0);let best=null;for(const e of cfg.events||[]){if(!e||!e.name||e.cancel||isMeet(e)||!/^\d{4}-\d{2}-\d{2}$/.test(e.date||""))continue;const n=daysFrom(e.date,t0),L=Math.max(1,+e.days||1);
   if(off===0?(n<=0&&n>-L&&!evOver(e)):n===off){if(!best||(e.time||"99")<(best.e.time||"99"))best={e,n}}}return best}
+/* trip prayers: friendly reminders instead of a list — when to pray around leaving, the drive, the event and the drive home */
+function prayTips(P,L,A,End,Home,place){if(!P||!L)return[];const H=60000,f=t=>fmt(t).t,A2=A||L,E2=End||A2,H2=Home||E2,pl=place?esc(place):"there",G={};
+  const W=[["الفجر",P.fajr,P.sunrise],["الظهر",P.dhuhr,P.asr],["العصر",P.asr,P.maghrib],["المغرب",P.maghrib,P.isha],["العشاء",P.isha,new Date(+P.isha+5*3600*1000)]];
+  for(const [a,t,u] of W){if(!t||!u||u<=L||t>=H2)continue;const p={a:`<bdi>${a}</bdi>`,t,u};
+    if(t<=L)(G.before=G.before||[]).push(p);
+    else if(t<=+L+35*H)(G.after=G.after||[]).push(p);
+    else if(t<A2){if(u<=+A2+30*H)(G.way=G.way||[]).push(p)}
+    else if(t<E2){if(u>E2&&u<=H2)(G.risk=G.risk||[]).push(p)}
+    else if(u<=H2)(G.wayhome=G.wayhome||[]).push(p)}
+  const out=[],nm=x=>x.map(p=>p.a).join(" & ");
+  if(G.before)out.push([`<b>Pray before you leave</b> ${nm(G.before)} — ${G.before.some(p=>p.u<=A2)?"no time on the road otherwise":"easier than stopping on the way"}`,"plan"]);
+  if(G.after)out.push([`<b>Leave after ${nm(G.after)}</b> in at ${f(G.after[0].t)} — pray, then head out`,"plan"]);
+  if(G.way)out.push([`<b>Pray on the way</b> ${nm(G.way)} comes in at ${f(G.way[0].t)} mid-drive — plan a stop`,"plan"]);
+  if(G.risk)out.push([`<b>Pray before you head home</b> ${nm(G.risk)} ends at ${f(G.risk[0].u)}, while you're driving`,"plan"]);
+  if(G.wayhome)out.push([`<b>Pray on the way home</b> ${nm(G.wayhome)} ${f(G.wayhome[0].t)} — stop before ${f(G.wayhome[0].u)}`,"plan"]);
+  return out.slice(0,2)}
 const evNoHorses=e=>Array.isArray(e.horses)&&e.horses.length===0;
 function evPlan(e,n){const [y,mo,dd]=e.date.split("-").map(Number),day=new Date(y,mo-1,dd+Math.max(0,-n)),here=cfg.tripCity&&e.loc&&cfg.tripCity===e.loc,lat=here?cfg.tripLat:null,lon=here?cfg.tripLon:null,watch=evNoHorses(e);
   const miles=lat!=null&&isFinite(+cfg.lat)?Math.round(hav(+cfg.lat,+cfg.lon,lat,lon)*1.25):null,driveH=miles!=null?miles/(watch?55:48):null,prepM=watch?20:60;
@@ -1447,8 +1462,8 @@ function renderEventDay(B){{const rk=document.querySelector(".ranch");if(rk)rk.c
   if(!E.watch&&E.kb&&E.kb.prep&&E.kb.prep[0])go.push(li(`<b>Today</b> ${esc(E.kb.prep[0])}`,"plan"));
   {const RR=E.miles&&E.miles>45&&cfg.tripLat!=null?routeReport(routeTowns(cfg.tripLat,cfg.tripLon),E.where,tripDaily,E.day):null;if(RR)go.push(li(`<b>Along the way</b> ${esc(RR[1])}`,RR[2]==="bad"?"now bad":RR[2]))}
   if(E.st)go.push(li(`<b>Heads up</b> ${esc(E.st.txt)} — check whether it's still on`,"now bad"));
-  {const s0=E.leave||(E.start?new Date(+E.start-2*3600e3):null)||new Date(E.day.getFullYear(),E.day.getMonth(),E.day.getDate(),8),s1=new Date(+(E.start||s0)+4*3600e3+(E.driveH||0)*3600e3),dur=NAMES.filter(([k2])=>k2!=="sunrise").map(([k2,,ar])=>[ar,P[k2]]).filter(([,t])=>t>=s0&&t<=s1);
-   if(dur.length)go.push(li(`<b>Prayers ${n>0?"tomorrow":"today"}</b> ${dur.map(([a,t])=>`<bdi>${a}</bdi> ${ftm(t)}`).join(" · ")}`,"plan"))}
+  {const s0=E.leave||(E.start?new Date(+E.start-2*3600e3):null)||new Date(E.day.getFullYear(),E.day.getMonth(),E.day.getDate(),8),dh=(E.driveH||0)*3600e3,ar=E.arrive||new Date(+s0+dh),en=new Date(+(E.start||ar)+4*3600e3),hm=new Date(+en+dh);
+   for(const [t,c] of prayTips(P,s0,ar,en,hm,E.where||(e.loc||"").split(",")[0]))go.push(li(t,c))}
   there.push(li(`${E.hi!=null?`${Math.round(E.hi)}° and ${(E.D.phrase||"").toLowerCase()}`:"Forecast loading"}${E.rp>=40?` — ${E.rp}% rain${E.watch?", bring an umbrella":", bring rain sheets"}`:""}`,E.rp>=40?"warn":"ok"));
   if(E.advice)there.push(li(`<b>Conditions</b> ${esc(E.advice)}`,"info"));
   if(E.fl!=null&&E.fl<=32)there.push(li(E.watch?"Cold standing around — hand warmers, a thermos and a blanket for the bleachers":"Cold between runs — coolers or blankets on while they wait","info"));
