@@ -1472,8 +1472,15 @@ function renderEventDay(B){{const rk=document.querySelector(".ranch");if(rk)rk.c
   if(e.cost!==""&&e.cost!=null)there.push(li(`<b>Cost</b> $${esc(String(e.cost))}`,"info"));
   if(!E.watch){pack.push(li(`Hay: ≈ ${E.flakes} flakes (${E.hayLb} lb) · one hay net each`,"ok"),li(`Water: ≈ ${E.water} gal + 2 buckets`,"ok"));const gp=E.kb&&EVPACK[E.kb.t];if(gp)pack.push(li(esc(gp),"info"));pack.push(li("Halters & spare lead, first-aid kit, hoof pick, muck fork","info"),li("Apples in the cooler for after 🍎","info"))}
   else pack.push(li("Folding chairs or a blanket, binoculars","info"),li("Snacks & a thermos, water bottles","info"),li(E.hi!=null&&E.hi<60?"Warm layers, hat & gloves":"Hat & sunscreen","info"));
-  $("rHorses").innerHTML=`<div class="hp barn"><div class="hpn">${n>0?"Tomorrow morning":n===0?"This morning":"Today"}</div><ul>${go.join("")}</ul></div><div class="hp"><div class="hpn">At ${esc(E.where)}</div><ul>${there.join("")}</ul></div><div class="hp hk"><div class="hpn">Bring</div><ul>${pack.join("")}</ul></div>`;$("rHorses").hidden=false;injectNotes();
+  $("rHorses").innerHTML=`<div class="hp barn"><div class="hpn">${n>0?"Tomorrow morning":n===0?"This morning":"Today"}</div><ul>${go.join("")}</ul></div><div class="hp"><div class="hpn">At ${esc(E.where)}</div><ul>${there.join("")}</ul></div><div class="hp hk"><div class="hpn">Bring</div><ul>${pack.join("")}</ul></div>`;$("rHorses").hidden=false;injectNotes();setTimeout(fitHp,0);
   evTogSet()}
+/* fit the ranch boxes: if a list runs past its box, shrink the text a little, then hide the least important tips */
+function fitHp(){try{document.querySelectorAll("#rHorses .hp").forEach(hp=>{const ul=hp.querySelector("ul");if(!ul)return;ul.style.fontSize="";for(const li of ul.children)li.style.display="";
+  const over=()=>hp.scrollHeight>hp.clientHeight+1||ul.scrollHeight>ul.clientHeight+1;if(!over())return;let fs=parseFloat(getComputedStyle(ul).fontSize)||14;const min=Math.max(11.5,fs-2.5);
+  while(over()&&fs>min){fs-=.5;ul.style.fontSize=fs+"px"}
+  const drop=[...ul.children].filter(li=>li.classList.contains("info")&&!li.classList.contains("now")).reverse();while(over()&&drop.length)drop.shift().style.display="none"})}catch(e){}}
+setInterval(fitHp,5000);addEventListener("resize",()=>setTimeout(fitHp,200));
+try{document.fonts&&document.fonts.ready.then(()=>setTimeout(fitHp,300))}catch(e){}
 /* the day before: swap Barn & rides for "Tomorrow: <event>" */
 function evTomorrowPanel(){if(tripActive())return;const B=evDayOf(1),bx=document.querySelector("#rHorses .hp.barn");if(!B||!bx)return;const e=B.e,E=evPlan(e,1),ic=(E.kb&&E.kb.ic)||"🐴",li=(t,c)=>`<li class="${c||""}">${t}</li>`,L=[];
   L.push(li(`<b>${esc(e.name)}</b> ${e.time?ftm(E.start):"all day"} · ${esc(e.loc||"")}`,"plan"));
